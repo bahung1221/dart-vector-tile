@@ -391,7 +391,7 @@ class VectorTileFeature {
         final geometryPolygon = this.geometry as GeometryPolygon;
 
         geometryPolygon.coordinates = geometryPolygon.coordinates
-            .map((line) => this._project(size, x0, y0, line))
+            .map((line) => this._project(size, x0, y0, line, closeRing: true))
             .toList(growable: false);
 
         return GeoJsonPolygon(
@@ -403,7 +403,7 @@ class VectorTileFeature {
 
         geometryMultiPolygon.coordinates = geometryMultiPolygon.coordinates
             ?.map((polygon) => polygon
-                .map((ring) => this._project(size, x0, y0, ring))
+                .map((ring) => this._project(size, x0, y0, ring, closeRing: true))
                 .toList(growable: false))
             .toList(growable: false);
 
@@ -418,16 +418,21 @@ class VectorTileFeature {
   }
 
   /// Convert list of point into lon/lat points
-  List<List<double>> _project(num size, num x0, num y0, List<List<double>> line) {
+  List<List<double>> _project(num size, num x0, num y0, List<List<double>> line,
+      {bool closeRing = false}) {
+    final needsClosure = closeRing &&
+        line.isNotEmpty &&
+        (line.first[0] != line.last[0] || line.first[1] != line.last[1]);
     // Deep clone
-    List<List<double>> result = line
-        .map((point) => point.map((val) => val).toList(growable: false))
-        .toList(growable: false);
+    List<List<double>> result = List<List<double>>.filled(
+        line.length + (needsClosure ? 1 : 0), const <double>[], growable: false);
 
     for (var i = 0; i < line.length; i++) {
       List<double> point = line[i];
       result[i] = this._projectPoint(size, x0, y0, point);
     }
+
+    if (needsClosure) result[line.length] = List<double>.of(result.first);
 
     return result;
   }
