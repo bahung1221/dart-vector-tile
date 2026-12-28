@@ -1,5 +1,9 @@
 # Changelog
 
+## v4.0.1 - 2026-12-28
+
+- Close polygon and multipolygon rings in GeoJSON output so the first and last positions are identical, as required by RFC 7946 ([#25](https://github.com/bahung1221/dart-vector-tile/issues/25), [#26](https://github.com/bahung1221/dart-vector-tile/pull/26)). After `toGeoJson()`, `feature.geometry` holds the closed polygon rings.
+
 ## v4.0.0 - 2026-03-28
 
 - Migrate to protobuf v6 and regenerate proto files with protoc_plugin 25.0.0 ([#21](https://github.com/bahung1221/dart-vector-tile/pull/21)). Thanks to @Numerok .

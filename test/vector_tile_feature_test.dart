@@ -41,11 +41,25 @@ List<int> _lineStringGeometry(List<List<int>> points) {
 
 /// Helper to build a polygon geometry (single ring, closed).
 List<int> _polygonGeometry(List<List<int>> ringPoints) {
-  // Use linestring encoding for the ring, then add ClosePath
-  final result = _lineStringGeometry(ringPoints);
-  // ClosePath(1) = (1 << 3) | 7 = 15
-  result.add(15);
+  return _multiRingPolygonGeometry([ringPoints]);
+}
+
+/// Helper to build polygon geometry from one or more rings.
+/// Each ring is encoded as a linestring followed by ClosePath.
+List<int> _multiRingPolygonGeometry(List<List<List<int>>> rings) {
+  final result = <int>[];
+  for (final ringPoints in rings) {
+    result.addAll(_lineStringGeometry(ringPoints));
+    // ClosePath(1) = (1 << 3) | 7 = 15
+    result.add(15);
+  }
   return result;
+}
+
+void _expectClosedRing(List<List<double>> ring) {
+  expect(ring, isNotEmpty);
+  expect(ring.last[0], ring.first[0]);
+  expect(ring.last[1], ring.first[1]);
 }
 
 VectorTileFeature _makeFeature({
@@ -258,6 +272,149 @@ void main() {
       // lon = (2048 + 0) * 360 / 4096 - 180 = 0
       // So lon should be 0
       expect(geojson.geometry!.coordinates[0], closeTo(0.0, 0.01));
+    });
+
+    test('closes a single polygon ring with a distinct first position', () {
+      final feature = _makeFeature(
+        type: VectorTileGeomType.POLYGON,
+        geometryList: _polygonGeometry([
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ]),
+      );
+      final geojson = feature.toGeoJson<GeoJsonPolygon>(x: 0, y: 0, z: 0);
+      expect(geojson, isNotNull);
+      final ring = geojson!.geometry!.coordinates.first;
+      expect(ring.length, 4);
+      _expectClosedRing(ring);
+      expect(identical(ring.first, ring.last), isFalse);
+    });
+
+    test('closes both the outer ring and the hole of a polygon', () {
+      // Opposite winding on the second ring keeps it as a hole.
+      final feature = _makeFeature(
+        type: VectorTileGeomType.POLYGON,
+        geometryList: _multiRingPolygonGeometry([
+          [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+          ],
+          [
+            [2, 2],
+            [2, 8],
+            [8, 8],
+            [8, 2],
+          ],
+        ]),
+      );
+      feature.decodeGeometry();
+      expect(feature.geometryType, GeometryType.Polygon);
+      final geojson = feature.toGeoJson<GeoJsonPolygon>(x: 0, y: 0, z: 0);
+      expect(geojson, isNotNull);
+      final rings = geojson!.geometry!.coordinates;
+      expect(rings.length, 2);
+      for (final ring in rings) {
+        _expectClosedRing(ring);
+        expect(identical(ring.first, ring.last), isFalse);
+      }
+    });
+
+    test('closes every ring of a MultiPolygon', () {
+      // Same winding on the second exterior starts a new polygon.
+      final feature = _makeFeature(
+        type: VectorTileGeomType.POLYGON,
+        geometryList: _multiRingPolygonGeometry([
+          [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+          ],
+          [
+            [20, 20],
+            [30, 20],
+            [30, 30],
+          ],
+        ]),
+      );
+      feature.decodeGeometry();
+      expect(feature.geometryType, GeometryType.MultiPolygon);
+      final geojson = feature.toGeoJson<GeoJsonMultiPolygon>(x: 0, y: 0, z: 0);
+      expect(geojson, isNotNull);
+      final polygons = geojson!.geometry!.coordinates;
+      expect(polygons, isNotNull);
+      expect(polygons!.length, 2);
+      for (final polygon in polygons) {
+        expect(polygon, isNotEmpty);
+        for (final ring in polygon) {
+          _expectClosedRing(ring);
+          expect(identical(ring.first, ring.last), isFalse);
+        }
+      }
+    });
+
+    test('does not close an already-closed polygon ring twice', () {
+      final feature = _makeFeature(
+        type: VectorTileGeomType.POLYGON,
+        geometryList: _polygonGeometry([
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ]),
+      );
+      final geometry = feature.decodeGeometry<GeometryPolygon>()!;
+      final openRing = geometry.coordinates.first;
+      geometry.coordinates[0] = [
+        ...openRing,
+        List<double>.of(openRing.first),
+      ];
+      final closedLength = geometry.coordinates.first.length;
+
+      final geojson = feature.toGeoJson<GeoJsonPolygon>(x: 0, y: 0, z: 0);
+      expect(geojson, isNotNull);
+      final ring = geojson!.geometry!.coordinates.first;
+      expect(ring.length, closedLength);
+      _expectClosedRing(ring);
+    });
+
+    test('leaves an open LineString unclosed', () {
+      final feature = _makeFeature(
+        type: VectorTileGeomType.LINESTRING,
+        geometryList: _lineStringGeometry([
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ]),
+      );
+      final decoded = feature.decodeGeometry<GeometryLineString>()!;
+      final decodedLength = decoded.coordinates.length;
+
+      final geojson = feature.toGeoJson<GeoJsonLineString>(x: 0, y: 0, z: 0);
+      expect(geojson, isNotNull);
+      final line = geojson!.geometry!.coordinates;
+      expect(line.length, decodedLength);
+      expect(
+        line.last[0] != line.first[0] || line.last[1] != line.first[1],
+        isTrue,
+      );
+    });
+
+    test('closes rings from the mvt-fixtures 019 polygon tile', () {
+      // Geometry from mapbox/mvt-fixtures fixture 019 (issue #25).
+      final feature = _makeFeature(
+        type: VectorTileGeomType.POLYGON,
+        geometryList: [9, 6, 12, 18, 10, 12, 24, 44, 15],
+        extent: 4096,
+      );
+      final geojson = feature.toGeoJson<GeoJsonPolygon>(x: 0, y: 0, z: 0);
+      expect(geojson, isNotNull);
+      final ring = geojson!.geometry!.coordinates.first;
+      expect(ring.length, 4);
+      _expectClosedRing(ring);
+      expect(ring.first[0], closeTo(-178.2421875, 1e-9));
+      expect(ring.first[1], closeTo(84.78652542298238, 1e-9));
     });
   });
 }
