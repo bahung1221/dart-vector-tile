@@ -403,7 +403,8 @@ class VectorTileFeature {
 
         geometryMultiPolygon.coordinates = geometryMultiPolygon.coordinates
             ?.map((polygon) => polygon
-                .map((ring) => this._project(size, x0, y0, ring, closeRing: true))
+                .map((ring) =>
+                    this._project(size, x0, y0, ring, closeRing: true))
                 .toList(growable: false))
             .toList(growable: false);
 
@@ -423,9 +424,11 @@ class VectorTileFeature {
     final needsClosure = closeRing &&
         line.isNotEmpty &&
         (line.first[0] != line.last[0] || line.first[1] != line.last[1]);
-    // Deep clone
+    // Preallocate a fixed-size list for the projected points.
     List<List<double>> result = List<List<double>>.filled(
-        line.length + (needsClosure ? 1 : 0), const <double>[], growable: false);
+        line.length + (needsClosure ? 1 : 0),
+        const <double>[],
+        growable: false);
 
     for (var i = 0; i < line.length; i++) {
       List<double> point = line[i];
