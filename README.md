@@ -82,14 +82,14 @@ main() async {
 ### API
 **Class VectorTile**:
 
-- `T toGeoJson<T extends GeoJson>({int x, int y, int z})`: Convert `VectorTile` to a `GeoJson FeatureCollection`. each Feature inside will include **lon/lat** coordinates calculating and will have generic type of [GeoJson class](lib/util/geo_json.dart) 
+- `T toGeoJson<T extends GeoJson>({int x, int y, int z})`: Convert `VectorTile` to a `GeoJson FeatureCollection`. each Feature inside will include **lon/lat** coordinates calculating and will have generic type of [GeoJson class](lib/util/geojson.dart) 
 because each geometry type will have different coordinates format. So you must given an explicit GeoJson type or do a type cast here (See decode example above).
 
 
 **Class VectorTileFeature**:
 
 - `decodeGeometry()`: Decode geometry data from raw data, this data also will be used later when we call `getGeoJson` method.
-- `T toGeoJson<T extends GeoJson>({int x, int y, int z})`: Convert `VectorTile Feature` to `GeoJson Feature` format include **lon/lat** coordinates calculating, this method will return generic type of [GeoJson class](lib/util/geo_json.dart) 
+- `T toGeoJson<T extends GeoJson>({int x, int y, int z})`: Convert `VectorTile Feature` to `GeoJson Feature` format include **lon/lat** coordinates calculating, this method will return generic type of [GeoJson class](lib/util/geojson.dart) 
 because each geometry type will have different coordinates format. So you must given an explicit GeoJson type or do a type cast here (See decode example above).
 
 ### Sample VectorTile (raw) decoded (as JSON)
